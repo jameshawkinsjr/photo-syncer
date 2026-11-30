@@ -33,13 +33,14 @@ Photos › Frames › Family ──┬──▶ Amazon Photos / Family
   drive, and every Mac knows what's already been synced.
 - Pix-Star's 3,000-photos-per-album limit is handled by rolling over into `<album> 2`, `<album> 3`, ….
 - Pix-Star album backup, with a list of the photos that aren't in a local folder.
-- Updates itself from a folder you publish builds to: it finds a newer build, downloads and
-  checks it, and installs it when you click **Install & Restart**.
+- Updates itself (Sparkle): checks every hour, installs by itself, and waits for a running
+  sync to finish before restarting. Settings has **Automatically update**, **Get beta builds**
+  and **Check Now**.
 - Never deletes anything from a service.
 
 ## Install
 
-Open `Photo-Syncer-<version>.dmg` and drag **Photo Syncer** into Applications. The app is
+Download [Photo-Syncer.dmg](https://releases.devonshirelabs.io/photo-syncer/Photo-Syncer.dmg) (available once the first stable release is out; until then, build from source), open it and drag **Photo Syncer** into Applications. The app is
 signed ad hoc (no Apple Developer ID), so on a Mac other than the one that built it, right-click
 it and choose **Open** the first time.
 
@@ -131,11 +132,9 @@ the mapping editor (**Create**), then choose it on your frame.
 | `location.json` | Where the sync data folder is |
 | `secrets.json` (mode 0600) | Google client secret and tokens |
 | `md5-cache.json` | MD5s of source files, by path, size and date |
-| `updates.json` | The release folder, whether to check automatically, and when it last checked |
 
 Amazon and Pix-Star sign-ins live in WebKit's per-account data stores on each Mac, and are
 removed with the account. The whole sync data folder is about 1 MB for ten thousand photos.
-A downloaded update waits in `~/Library/Caches/Photo Syncer/Updates/` until it's installed.
 
 ### Using it on more than one Mac
 
@@ -166,68 +165,29 @@ files) in one throwaway folder.
 
 ## Publishing and updating
 
-If you build Photo Syncer yourself, the app can update itself from a **release folder**. By
-default that's `releases/` in this Mac's Photo Syncer folder
-(`~/Library/Application Support/Photo Syncer/releases`). To update more than one Mac, use a
-folder every Mac can reach (iCloud Drive, Dropbox, a shared drive), for example
-`~/Dropbox/Photo Syncer Releases`.
+The app updates itself with Sparkle 2 from `https://releases.devonshirelabs.io/photo-syncer/appcast.xml`
+(set in `Resources/Info.plist`, with the public key that checks each download). It looks at
+launch and every hour, downloads a newer build and installs it by itself. If a sync is
+running, the restart waits until it ends. **Get beta builds** (Settings › Updates) also takes
+builds published to the beta channel.
 
-**Publish** (on the Mac you build on):
-
-1. For a shared folder, tell the script where it is, once:
-   `echo "~/Dropbox/Photo Syncer Releases" > .release-dir` in the repository (the file is
-   gitignored), or set `RELEASE_DIR` each time. Without either, it uses the default folder.
-2. Commit your changes, then run `scripts/release.sh` (optionally
-   `--notes "What changed"`; the notes default to the commit titles since the last release).
-   It builds the app, packs it in a disk image, copies that to the folder, writes
-   `latest.json` there, keeps the newest three images, and tags the commit
-   `v<version>-<build>` (pushed to `origin`; a failed push only warns):
-
-   ```json
-   {
-     "build" : 42,
-     "file" : "Photo-Syncer-1.2.0-42.dmg",
-     "notes" : "What changed",
-     "publishedAt" : "2026-01-02T03:04:05Z",
-     "sha256" : "…",
-     "version" : "1.2.0"
-   }
-   ```
-
-   The **build** number is the git commit count, and it's what decides "newer"; the version
-   (the `VERSION` file) is only shown. The script refuses to run with uncommitted changes or
-   to publish a build that isn't higher than the one already in `latest.json`, so commit
-   before releasing again. If you track the project in Handoff, an after-merge step that runs
-   `./scripts/release.sh` publishes each merged change.
-
-**Update** (on every Mac):
-
-1. **Settings › Updates › Choose…** and pick the release folder. Each Mac remembers its own.
-   With none chosen, the app uses the default folder once something has been released to it.
-2. Photo Syncer reads `latest.json` when it opens, when it comes forward (at most once an
-   hour), and on **Check Now**. When the build there is newer, it copies the disk image to
-   this Mac (waiting for iCloud to download it if needed) and checks its SHA-256.
-3. The status then says the version is ready. Nothing is installed until you click
-   **Install & Restart** (not available during a sync): the app checks that the image holds
-   the announced build of Photo Syncer with a valid code signature, quits, and a small helper
-   swaps the app and opens it again. The old app is kept until the new one is in place, and is
-   put back if anything fails; `~/Library/Caches/Photo Syncer/Updates/install.log` says what happened.
+**Publish** (on the Mac you build on): commit your changes, then run `scripts/release.sh`
+(optionally `--notes "What changed"`; the notes default to the commit titles since the last
+release). It builds the app, hands it to the publish kit in the devonshire-labs repo
+(`DEVONSHIRE_LABS_DIR`, default `~/Projects/devonshire-labs`, with its R2 credentials set up),
+which packs the disk image and updates the appcast, then tags the commit `v<version>-<build>`
+(pushed to `origin`; a failed push only warns). The **build** number is the git commit count,
+and it's what decides "newer"; the version (the `VERSION` file) is only shown. The script
+refuses to run with uncommitted changes, so commit before releasing again. If you track the
+project in Handoff, an after-merge step that runs `./scripts/release.sh` publishes each merged change.
 
 Things to know:
 
-- **The app installs what it finds in that folder**, so use one only you can write to. The
-  checksum guards against a half-synced or damaged file, not against someone who can change
-  both the image and `latest.json`. When the running app is signed with an Apple certificate,
-  the new build must be signed by the same team; ad hoc and self-signed builds have no team to check.
-- Updates aren't notarized (that needs a Developer ID; see Building). The helper clears the
-  quarantine flag on the app it installs, so it opens without a Gatekeeper warning.
+- Updates aren't notarized (that needs a Developer ID; see Building).
 - With ad hoc signing, macOS asks for Photos access again after every update, because each
   build has a new signature. Signing every build with the same certificate avoids that on the
   Mac that has it (`scripts/make-signing-cert.sh`).
-- The app replaces itself wherever it is, so it must be somewhere you can write to (your own
-  Applications folder is fine). If macOS says Photo Syncer was prevented from modifying apps,
-  allow it under System Settings › Privacy & Security › App Management and click
-  **Install & Restart** again.
+- Sparkle isn't started outside a built `.app` (`swift run`, tests, snapshot mode).
 
 ## Building
 
@@ -238,7 +198,7 @@ Needs the Xcode Command Line Tools (Xcode itself is optional) and macOS 14 or la
 | `scripts/test.sh` | Runs the tests (Swift Testing). |
 | `scripts/build-app.sh [--install] [--open]` | Builds `build/Photo Syncer.app`, optionally installs or opens it. |
 | `scripts/make-dmg.sh` | Builds the app and `build/Photo-Syncer-<version>.dmg`. Arranging the DMG window needs permission to control Finder (asked once). |
-| `scripts/release.sh [--notes "…"]` | Builds the app from the committed code, publishes a disk image and `latest.json` to the release folder (`RELEASE_DIR`, `.release-dir`, else the default one) for the app's updater, and tags the commit. See Publishing and updating. |
+| `scripts/release.sh [--notes "…"]` | Builds the app from the committed code, publishes the disk image and appcast to releases.devonshirelabs.io (kit: `release/publish.js` in devonshire-labs), and tags the commit. See Publishing and updating. |
 | `scripts/make-signing-cert.sh` | Once per Mac without an Apple certificate: adds a self-signed code-signing certificate to your login keychain, so the Photos permission survives rebuilds. |
 
 With only the Command Line Tools, the macOS 27 SDK's SwiftUI needs a macro plugin that ships
@@ -250,9 +210,7 @@ With ad hoc signing macOS asks for Photos access again after each rebuild; run
 
 `PHOTO_SYNCER_SNAPSHOT=<folder>` makes the app draw each pane (and the Sync pane after
 syncing everything) into PNGs and quit, for checking the UI from a script; the updater does
-nothing in that mode. To test the updater's installer from a script, run a scratch copy of the
-app with `PHOTO_SYNCER_HOME` set and `PHOTO_SYNCER_UPDATE_AUTOINSTALL=1`: it then installs a
-ready update without waiting for the click (the switch is ignored without `PHOTO_SYNCER_HOME`).
+nothing in that mode.
 
 ### Code
 
@@ -264,17 +222,13 @@ ready update without waiting for the click (the switch is ignored without `PHOTO
   - `Sync/SyncEngine.swift`: runs a mapping, Pix-Star overflow, backups, the log.
   - `Store/`: where files live (`Storage`: sync data folder versus this Mac's folder, moving
     between them, the `SyncLock`), and the per-mapping `Ledger` (merged on save).
-  - `Update/UpdateChecker.swift`: reading `latest.json` (`ReleaseInfo`), "is it newer", fetching
-    the disk image through a `ReleaseSource` (today a folder; a URL source would fit the same
-    protocol), the SHA-256 check, and this Mac's `UpdateSettings` (pure, tested).
 - `Sources/PhotoSyncer`: the SwiftUI app, in-app sign-in (`Auth/WebSessions.swift`), Google OAuth hand-off,
-  Settings (`Views/SettingsView.swift`), and `Updater.swift`: when to check, the Updates
-  section's state, and `UpdateInstaller` (unpacks and checks the build, then hands the bundle
-  swap to a helper script that runs after the app quits).
-- `scripts/release.sh`: the publishing half of the updater. `VERSION` holds the version number.
+  Settings (`Views/SettingsView.swift`), and `Updater.swift`: a thin Sparkle wrapper (the two
+  switches, the beta channel, and holding an update's restart while a sync runs).
+- `scripts/release.sh`: hands the build to the publish kit. `VERSION` holds the version number.
 - `Tests/PhotoSyncerCoreTests`: matching, page and response parsing (fixtures modelled on
   pix-star.com markup and Amazon responses, with made-up ids), the engine end to end against a
-  fake service, and the update checker against made-up releases in a temporary folder.
+  fake service.
 
 ## Contributing
 

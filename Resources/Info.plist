@@ -34,5 +34,15 @@
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
+	<key>SUFeedURL</key>
+	<string>https://releases.devonshirelabs.io/photo-syncer/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>IjMo+9XCSm02G36XV0yzyK3WtDGqHAZa1mfCASaHMBE=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>

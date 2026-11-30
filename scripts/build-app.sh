@@ -52,6 +52,12 @@ echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$EXECUTABLE"
+# Sparkle: the framework goes in Frameworks/ (without its XPC services, which a non-sandboxed app doesn't use).
+mkdir -p "$APP/Contents/Frameworks"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+ditto "$(swift build -c release --show-bin-path)/Sparkle.framework" "$SPARKLE"
+rm -rf "$SPARKLE/Versions/B/XPCServices" "$SPARKLE/XPCServices"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/$EXECUTABLE"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
     Resources/Info.plist > "$APP/Contents/Info.plist"
 
@@ -65,17 +71,24 @@ rm -rf "$ICONSET"
 IDENTITY="$(signing_identity)"
 if [ "$IDENTITY" != "-" ]; then
     echo "==> Signing with a certificate from your keychain"
-    # The hardened runtime needs the Photos entitlement to read the library.
-    SIGN_FLAGS=(--options runtime --entitlements Resources/PhotoSyncer.entitlements)
+    # Only a Developer ID build gets the hardened runtime (and its Photos entitlement). On a
+    # self-signed one, library validation would refuse Sparkle.
+    FRAMEWORK_FLAGS=()
+    SIGN_FLAGS=()
     if is_developer_id "$IDENTITY"; then
-        SIGN_FLAGS+=(--timestamp)
+        FRAMEWORK_FLAGS=(--options runtime --timestamp)
+        SIGN_FLAGS=(--options runtime --entitlements Resources/PhotoSyncer.entitlements --timestamp)
     fi
-    if ! codesign --force --sign "$IDENTITY" "${SIGN_FLAGS[@]}" "$APP"; then
+    # The framework first, with the same identity, then the app.
+    if ! codesign --force --sign "$IDENTITY" ${FRAMEWORK_FLAGS[@]+"${FRAMEWORK_FLAGS[@]}"} "$SPARKLE" ||
+        ! codesign --force --sign "$IDENTITY" ${SIGN_FLAGS[@]+"${SIGN_FLAGS[@]}"} "$APP"; then
         echo "    Certificate signing failed; falling back to an ad-hoc signature." >&2
+        codesign --force --sign - "$SPARKLE"
         codesign --force --sign - --entitlements Resources/PhotoSyncer.entitlements "$APP"
     fi
 else
     echo "==> Signing ad-hoc (no signing certificate found)"
+    codesign --force --sign - "$SPARKLE"
     codesign --force --sign - --entitlements Resources/PhotoSyncer.entitlements "$APP"
 fi
 codesign --verify --strict "$APP"

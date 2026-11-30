@@ -11,6 +11,3 @@ build/
 CLAUDE.md
 CLAUDE.local.md
 .claude/
-
-# Where scripts/release.sh publishes builds: your own folder, so not committed.
-.release-dir
