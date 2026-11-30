@@ -6,12 +6,12 @@
 #                       then the first "Apple Development" one, then
 #                       "Photo Syncer Local Signing" (scripts/make-signing-cert.sh),
 #                       or ad-hoc ("-") if there is none.
-#   BUNDLE_ID           Bundle identifier (default: com.photosyncer.PhotoSyncer).
+#   BUNDLE_ID           Bundle identifier (default: io.devonshirelabs.photo-syncer).
 #   VERSION             Version string (default: the VERSION file).
 
 APP_NAME="Photo Syncer"
 EXECUTABLE="PhotoSyncer"
-BUNDLE_ID="${BUNDLE_ID:-com.photosyncer.PhotoSyncer}"
+BUNDLE_ID="${BUNDLE_ID:-io.devonshirelabs.photo-syncer}"
 VERSION="${VERSION:-$(tr -d "[:space:]" < VERSION)}"
 BUILD_DIR="build"
 # The self-signed certificate scripts/make-signing-cert.sh creates.
