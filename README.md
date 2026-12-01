@@ -40,9 +40,7 @@ Photos › Frames › Family ──┬──▶ Amazon Photos / Family
 
 ## Install
 
-Download [Photo-Syncer.dmg](https://releases.devonshirelabs.io/photo-syncer/Photo-Syncer.dmg) (available once the first stable release is out; until then, build from source), open it and drag **Photo Syncer** into Applications. The app is
-signed ad hoc (no Apple Developer ID), so on a Mac other than the one that built it, right-click
-it and choose **Open** the first time.
+Download [Photo-Syncer.dmg](https://releases.devonshirelabs.io/photo-syncer/Photo-Syncer.dmg), open it, and drag **Photo Syncer** to Applications. Available once the first stable release is out; until then, build from source.
 
 ## Using it
 
