@@ -1,3 +1,4 @@
+import DevonshireKit
 import PhotoSyncerCore
 import SwiftUI
 
@@ -12,8 +13,12 @@ struct PhotoSyncerApp: App {
                 .environmentObject(model)
                 .frame(minWidth: 820, minHeight: 520)
         }
+        // The kit's sidebar runs to the top of the window, under the traffic lights.
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .defaultSize(width: 1040, height: 700)
         .commands {
+            CommandGroup(replacing: .appSettings) { SettingsMenuItem(model: model) }
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Sync") {
                 Button("Sync All") { model.syncAll() }
@@ -33,59 +38,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// "Photo Syncer > Settings…" (⌘,): brings the window forward on Settings › General.
+private struct SettingsMenuItem: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(KitCopyText.labelSettingsMenu) {
+            model.showSettings()
+            openWindow(id: "main")
+        }
+        .keyboardShortcut(",", modifiers: .command)
+    }
+}
+
+/// The sidebar's rows; `settings` is the sidebar's pinned Settings row, not a list item.
 enum Pane: String, Hashable, CaseIterable {
     case sync, accounts, log, settings
+
+    static let listed: [Pane] = [.sync, .accounts, .log]
 
     var title: String {
         switch self {
         case .sync: return "Sync"
         case .accounts: return "Accounts"
         case .log: return "Log"
-        case .settings: return "Settings"
+        case .settings: return KitCopyText.labelSettings
         }
     }
 
-    var icon: String {
+    var glyph: Glyph {
         switch self {
-        case .sync: return "arrow.triangle.2.circlepath"
-        case .accounts: return "person.2"
-        case .log: return "list.bullet.rectangle"
-        case .settings: return "gearshape"
+        case .sync: return .refreshCw
+        case .accounts: return .users
+        case .log: return .scrollText
+        case .settings: return .settings
         }
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
 
     var body: some View {
-        NavigationSplitView {
-            List(Pane.allCases, id: \.self, selection: $model.pane) { pane in
-                Label(pane.title, systemImage: pane.icon)
+        // The title bar's height (the compact toolbar makes it taller than the kit's 28), read before the split
+        // view runs up under it: the detail stays below it, and the collapse buttons sit level with the traffic
+        // lights, which are centred in it. In full screen the bar is gone, so the kit's own top is the floor.
+        GeometryReader { window in
+            let titleBar = window.safeAreaInsets.top
+            let toggleTop = max(KitMetric.toggleNativeTop, (titleBar - KitMetric.toggleSize) / 2)
+            KitSplitView(collapsed: $sidebarCollapsed, toggleTop: toggleTop) {
+                KitSidebar(sections: [SidebarSection(items: Pane.listed.map { SidebarItem(id: $0, title: $0.title, glyph: $0.glyph) })],
+                           selection: $model.pane,
+                           // The kit sets `selection` before clearing this, so clearing it has nothing left to do.
+                           showsSettings: Binding(get: { model.pane == .settings }, set: { if $0 { model.pane = .settings } }),
+                           collapsed: $sidebarCollapsed, toggleTop: toggleTop)
+            } detail: {
+                Group {
+                    switch model.pane {
+                    case .sync: SyncView()
+                    case .accounts: AccountsView()
+                    case .log: LogView()
+                    case .settings: SettingsView()
+                    }
+                }
+                .padding(.top, titleBar)
+                .background(KitColor.page)
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
-        } detail: {
-            switch model.pane ?? .sync {
-            case .sync: SyncView()
-            case .accounts: AccountsView()
-            case .log: LogView()
-            case .settings: SettingsView()
-            }
+            .ignoresSafeArea()
         }
+        .background(KitColor.page)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if model.isSyncing {
-                    Button { model.cancel() } label: { Label("Stop", systemImage: "stop.fill") }
-                        .help("Stop syncing")
-                } else {
-                    Button { model.syncAll() } label: { Label("Sync All", systemImage: "arrow.triangle.2.circlepath") }
-                        .labelStyle(.titleAndIcon)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.config.mappings.filter(\.enabled).isEmpty)
-                        .help("Push new photos for every mapping")
+            if model.pane != .settings {
+                ToolbarItem {
+                    if model.isSyncing {
+                        Button { model.cancel() } label: { Label("Stop", systemImage: "stop.fill") }
+                            .help("Stop syncing")
+                    } else {
+                        Button { model.syncAll() } label: { Label("Sync All", systemImage: "arrow.triangle.2.circlepath") }
+                            .labelStyle(.titleAndIcon)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(model.config.mappings.filter(\.enabled).isEmpty)
+                            .help("Push new photos for every mapping")
+                    }
                 }
             }
         }
+        // With no title shown, the toolbar packs its items beside the traffic lights; this flexible space,
+        // listed first, puts them at the window's trailing edge instead.
+        .toolbar { Spacer() }
         .task { await SnapshotMode.runIfRequested(model) }
         .alert(item: $model.lockConflict) { conflict in
             Alert(title: Text("Another Mac is syncing"),

@@ -34,8 +34,8 @@ Photos › Frames › Family ──┬──▶ Amazon Photos / Family
 - Pix-Star's 3,000-photos-per-album limit is handled by rolling over into `<album> 2`, `<album> 3`, ….
 - Pix-Star album backup, with a list of the photos that aren't in a local folder.
 - Updates itself (Sparkle): checks every hour, installs by itself, and waits for a running
-  sync to finish before restarting. Settings has **Automatically update**, **Get beta builds**
-  and **Check Now**.
+  sync to finish before restarting. **Settings › General** (⌘,) has **Automatically update**
+  with **Check now**, **Get beta builds** and **Launch at login**.
 - Never deletes anything from a service.
 
 ## Install
@@ -114,7 +114,7 @@ the mapping editor (**Create**), then choose it on your frame.
 
 ## Where things are kept
 
-**Sync data** (default `~/Documents/Photo Syncer`, changeable in **Settings**):
+**Sync data** (default `~/Documents/Photo Syncer`, changeable in **Settings › Sync data**):
 
 | File | What |
 | --- | --- |
@@ -136,7 +136,7 @@ removed with the account. The whole sync data folder is about 1 MB for ten thous
 
 ### Using it on more than one Mac
 
-1. On the first Mac, **Settings › Sync Data › Change…** and choose a folder every Mac can
+1. On the first Mac, **Settings › Sync data › Change…** and choose a folder every Mac can
    reach (iCloud Drive, Dropbox, a shared drive). The settings and history move there.
 2. On each other Mac, install Photo Syncer, choose the same folder, and pick **Use the
    Settings There**. Then sign in to each account once (sign-ins aren't shared), and for
@@ -147,7 +147,7 @@ What makes this work:
 - **Photos are recognised by their iCloud Photos id**, which is the same on every Mac using
   the library, so a photo synced from one Mac counts as synced on the others. Albums are found
   by iCloud id too, falling back to their path ("Frames › Family"). Without iCloud Photos, a
-  Photos album's history only applies to the Mac that synced it (**Settings** says which).
+  Photos album's history only applies to the Mac that synced it (**Settings › This Mac** says which).
 - **Folder paths are stored relative to your home folder** (`~/Pictures/Frames`), so they work
   on a Mac with a different user name, as long as the folder is in the same place.
 - **One Mac syncs at a time.** The syncing Mac writes `sync.lock` and touches it every minute;
@@ -166,7 +166,7 @@ files) in one throwaway folder.
 The app updates itself with Sparkle 2 from `https://releases.devonshirelabs.io/photo-syncer/appcast.xml`
 (set in `Resources/Info.plist`, with the public key that checks each download). It looks at
 launch and every hour, downloads a newer build and installs it by itself. If a sync is
-running, the restart waits until it ends. **Get beta builds** (Settings › Updates) also takes
+running, the restart waits until it ends. **Get beta builds** (Settings › General) also takes
 builds published to the beta channel.
 
 **Publish** (on the Mac you build on): commit your changes, then run `scripts/release.sh`
@@ -206,9 +206,16 @@ keychain has one, then the self-signed one `scripts/make-signing-cert.sh` create
 With ad hoc signing macOS asks for Photos access again after each rebuild; run
 `scripts/make-signing-cert.sh` once to keep the permission across rebuilds.
 
-`PHOTO_SYNCER_SNAPSHOT=<folder>` makes the app draw each pane (and the Sync pane after
-syncing everything) into PNGs and quit, for checking the UI from a script; the updater does
-nothing in that mode.
+`PHOTO_SYNCER_SNAPSHOT=<folder>` makes the app draw each pane, each Settings tab and the
+collapsed sidebar, in light and then dark (`-dark` names), then the Sync pane after syncing
+everything, into PNGs and quit, for checking the UI from a script; the updater does nothing in
+that mode.
+
+The sidebar, the Settings panel, the palette and the glyphs come from the shared Devonshire Labs
+UI kit (`kit/` in the devonshire-labs repo). `scripts/sync-kit.sh` copies it into
+`Sources/DevonshireKit` (it finds the repo the way `scripts/release.sh` does: `DEVONSHIRE_LABS_DIR`,
+default `~/Projects/devonshire-labs`); `scripts/sync-kit.sh --check` lists what differs. Never edit
+that copy: change the kit, then sync and commit the copy.
 
 ### Code
 
@@ -220,13 +227,18 @@ nothing in that mode.
   - `Sync/SyncEngine.swift`: runs a mapping, Pix-Star overflow, backups, the log.
   - `Store/`: where files live (`Storage`: sync data folder versus this Mac's folder, moving
     between them, the `SyncLock`), and the per-mapping `Ledger` (merged on save).
-- `Sources/PhotoSyncer`: the SwiftUI app, in-app sign-in (`Auth/WebSessions.swift`), Google OAuth hand-off,
-  Settings (`Views/SettingsView.swift`), and `Updater.swift`: a thin Sparkle wrapper (the two
-  switches, the beta channel, and holding an update's restart while a sync runs).
+- `Sources/PhotoSyncer`: the SwiftUI app (the kit's sidebar beside each pane, in `App.swift`), in-app
+  sign-in (`Auth/WebSessions.swift`), Google OAuth hand-off, Settings (`Views/SettingsView.swift`: the
+  kit's panel with General, Sync data and This Mac), and `Updater.swift`: a thin Sparkle wrapper (the
+  two switches, where the updater is for the General tab's help text, the beta channel, and holding
+  an update's restart while a sync runs).
+- `Sources/DevonshireKit`: the shared UI kit, copied in by `scripts/sync-kit.sh`. Don't edit it here.
 - `scripts/release.sh`: hands the build to the publish kit. `VERSION` holds the version number.
 - `Tests/PhotoSyncerCoreTests`: matching, page and response parsing (fixtures modelled on
   pix-star.com markup and Amazon responses, with made-up ids), the engine end to end against a
   fake service.
+- `Tests/PhotoSyncerTests`: the app's own logic that needs no window (what a finished update check
+  shows in Settings).
 
 ## Contributing
 

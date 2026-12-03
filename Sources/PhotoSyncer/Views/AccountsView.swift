@@ -33,6 +33,7 @@ struct AccountsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .scrollContentBackground(.hidden)
         .navigationTitle("Accounts")
         .toolbar {
             ToolbarItem {

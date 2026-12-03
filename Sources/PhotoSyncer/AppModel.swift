@@ -34,7 +34,9 @@ final class AppModel: ObservableObject {
     @Published var isSyncing = false
     @Published var logLines: [String] = []
     @Published var signingIn: Account?
-    @Published var pane: Pane? = .sync
+    @Published var pane: Pane = .sync
+    /// The Settings tab showing. "Settings…" in the menu bar always opens General.
+    @Published var settingsTab: SettingsPage = .general
     @Published var lockConflict: LockConflict?
 
     private var syncTask: Task<Void, Never>?
@@ -345,6 +347,12 @@ final class AppModel: ObservableObject {
         updated.lastSynced = nil
         upsertMapping(updated)
         statuses[mapping.id]?.outcome = nil
+    }
+
+    /// "Settings…" (⌘,): Settings on General, whichever tab was open last.
+    func showSettings() {
+        settingsTab = .general
+        pane = .settings
     }
 
     func openLogFolder() {
