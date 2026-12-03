@@ -1,8 +1,22 @@
 import AppKit
+import DevonshireKit
 import PhotoSyncerCore
 import SwiftUI
 
-/// Where the sync data lives, how it's shared with other Macs, and updates.
+/// The Settings panel's tabs. "Settings…" in the menu bar always opens General.
+enum SettingsPage: String, CaseIterable {
+    case general, syncData = "sync-data", thisMac = "this-mac"
+
+    var title: String {
+        switch self {
+        case .general: return KitCopyText.labelGeneral
+        case .syncData: return "Sync data"
+        case .thisMac: return "This Mac"
+        }
+    }
+}
+
+/// Settings: launching and updates, where the sync data lives (and so how it's shared with other Macs), and this Mac.
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @State private var pendingFolder: URL?
@@ -12,52 +26,11 @@ struct SettingsView: View {
     @State private var lockHolder: SyncLock.Holder?
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Folder") {
-                    Text(model.storage.dataPath).textSelection(.enabled)
-                }
-                HStack {
-                    Button("Change…", action: chooseFolder).disabled(model.isSyncing)
-                    Button("Show in Finder") { NSWorkspace.shared.open(model.storage.dataRoot) }
-                }
-                if let error {
-                    Text(error).foregroundStyle(.red).font(.callout)
-                }
-            } header: {
-                Text("Sync Data")
-            } footer: {
-                Text("Your mappings, what each one has synced, and the logs. Put this folder somewhere every Mac can reach (iCloud Drive, Dropbox, a shared drive) and point each Mac's Photo Syncer at it to share one setup. Sign-ins and Google tokens stay on each Mac: sign in once on each.")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Section("This Mac") {
-                LabeledContent("Name", value: ThisMac.name)
-                LabeledContent("Photos across Macs") {
-                    switch cloudStatus {
-                    case .some(true):
-                        Label("Matched through iCloud Photos", systemImage: "checkmark.icloud").foregroundStyle(.green)
-                    case .some(false):
-                        Label("iCloud Photos isn't on: Photos history only applies to this Mac", systemImage: "icloud.slash")
-                            .foregroundStyle(.orange)
-                    case .none:
-                        Text(PhotosLibrary.isAuthorized ? "Checking…" : "Allow Photos access to check").foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("Syncing elsewhere") {
-                    if let lockHolder {
-                        Text("\(lockHolder.mac), since \(lockHolder.started.formatted(date: .omitted, time: .shortened))")
-                    } else {
-                        Text("No").foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            UpdatesSection(updater: model.updater)
-        }
-        .formStyle(.grouped)
+        SettingsPanel(tabs: [
+            SettingsTab(id: SettingsPage.general.rawValue, title: SettingsPage.general.title) { GeneralTab(updater: model.updater) },
+            SettingsTab(id: SettingsPage.syncData.rawValue, title: SettingsPage.syncData.title) { syncData },
+            SettingsTab(id: SettingsPage.thisMac.rawValue, title: SettingsPage.thisMac.title) { thisMac },
+        ], selection: Binding(get: { model.settingsTab.rawValue }, set: { model.settingsTab = SettingsPage(rawValue: $0) ?? .general }))
         .navigationTitle("Settings")
         .task {
             lockHolder = model.lock.blocker()
@@ -75,6 +48,44 @@ struct SettingsView: View {
             Text(folderHasData
                  ? "This Mac will use the mappings and sync history already in that folder. Your current data stays where it is."
                  : "Your mappings, sync history and logs move to that folder. Sign-ins stay on this Mac.")
+        }
+    }
+
+    @ViewBuilder private var syncData: some View {
+        SettingsRow("Folder", help: model.storage.dataPath) {
+            Button("Change…", action: chooseFolder).disabled(model.isSyncing)
+            Button("Show in Finder") { NSWorkspace.shared.open(model.storage.dataRoot) }
+        }
+        .buttonStyle(KitSmallButtonStyle())
+        .textSelection(.enabled)
+        if let error {
+            Text(error).font(.system(size: KitMetric.settingsHelpSize)).foregroundStyle(KitColor.danger)
+        }
+        Text("Your mappings, what each one has synced, and the logs. Put this folder somewhere every Mac can reach (iCloud Drive, Dropbox, a shared drive) and point each Mac's Photo Syncer at it to share one setup. Sign-ins and Google tokens stay on each Mac: sign in once on each.")
+            .font(.system(size: KitMetric.settingsHelpSize))
+            .foregroundStyle(KitColor.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var thisMac: some View {
+        SettingsRow("Name") { Text(ThisMac.name).foregroundStyle(KitColor.muted) }
+        SettingsRow("Photos across Macs") {
+            switch cloudStatus {
+            case .some(true):
+                Label("Matched through iCloud Photos", systemImage: "checkmark.icloud").foregroundStyle(KitColor.ok)
+            case .some(false):
+                Label("iCloud Photos isn't on: Photos history only applies to this Mac", systemImage: "icloud.slash")
+                    .foregroundStyle(KitColor.warning)
+            case .none:
+                Text(PhotosLibrary.isAuthorized ? "Checking…" : "Allow Photos access to check").foregroundStyle(KitColor.muted)
+            }
+        }
+        SettingsRow("Syncing elsewhere") {
+            if let lockHolder {
+                Text("\(lockHolder.mac), since \(lockHolder.started.formatted(date: .omitted, time: .shortened))")
+            } else {
+                Text("No").foregroundStyle(KitColor.muted)
+            }
         }
     }
 
@@ -113,26 +124,39 @@ struct SettingsView: View {
     }
 }
 
-/// Sparkle's switches; it shows its own windows for the rest.
-struct UpdatesSection: View {
+/// Settings › General: Launch at login, then the kit's update rows over Sparkle (which shows its own windows for the rest).
+private struct GeneralTab: View {
     @ObservedObject var updater: Updater
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginItemError: String?
 
     var body: some View {
-        Section {
-            LabeledContent("This version", value: updater.label ?? "Not a built app")
-            Toggle("Automatically update", isOn: $updater.automaticallyUpdates)
-            Toggle("Get beta builds", isOn: $updater.beta)
-            HStack {
-                Spacer()
-                Button("Check Now") { updater.check() }.disabled(updater.label == nil)
-            }
-        } header: {
-            Text("Updates")
-        } footer: {
-            Text("Photo Syncer checks for new versions every hour and installs them by itself; an update waits for a running sync to finish before it restarts the app. After an update, macOS may ask for Photos access again.")
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        GeneralSettings(
+            app: "Photo Syncer",
+            launchAtLogin: Binding(get: { launchAtLogin }, set: { on in
+                // The switch moves only once macOS has taken the change, so a failure leaves it where it was.
+                do {
+                    try LoginItem.setEnabled(on)
+                    launchAtLogin = on
+                } catch {
+                    loginItemError = error.localizedDescription
+                }
+            }),
+            launchAtLoginHelp: "Opens Photo Syncer when you log in.",
+            showDockIcon: nil, showMenuBarIcon: nil,
+            updates: UpdateRows(version: updater.label ?? "", state: updater.state,
+                                automatic: $updater.automaticallyUpdates, beta: $updater.beta,
+                                when: " when no sync is running", waitFor: "the running sync finishes",
+                                checkNow: { updater.check() })
+        ) {
+            Text("After an update, macOS may ask for Photos access again.")
+                .font(.system(size: KitMetric.settingsHelpSize))
+                .foregroundStyle(KitColor.muted)
+        }
+        .alert("Couldn't change Launch at login", isPresented: Binding(get: { loginItemError != nil }, set: { if !$0 { loginItemError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(loginItemError ?? "")
         }
     }
 }

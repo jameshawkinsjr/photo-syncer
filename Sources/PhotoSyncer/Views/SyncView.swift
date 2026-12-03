@@ -36,6 +36,7 @@ struct SyncView: View {
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
+                .scrollContentBackground(.hidden)
             }
         }
         .navigationTitle("Sync")
