@@ -85,6 +85,7 @@ public struct SettingsRow<Control: View>: View {
     private let label: String
     private let help: String?
     private let control: Control
+    @State private var hasSwitch = false
 
     public init(_ label: String, help: String? = nil, @ViewBuilder control: () -> Control) {
         self.label = label
@@ -106,8 +107,11 @@ public struct SettingsRow<Control: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(hasSwitch)
             HStack(spacing: KitMetric.settingsControlGap) { control }
+                .environment(\.settingsRow, SettingsRowText(label: label, help: help))
         }
+        .onPreferenceChange(SettingsRowHasSwitch.self) { hasSwitch = $0 }
     }
 }
 #endif

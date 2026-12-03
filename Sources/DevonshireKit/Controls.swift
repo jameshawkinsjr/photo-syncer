@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// The kit's switch: 32 × 18, `accent` when on and `borderStrong` when off, a white knob.
-/// The label isn't drawn (the `SettingsRow` beside it names the switch); VoiceOver reads it as the switch's name.
+/// The label isn't drawn. In a `SettingsRow`, VoiceOver names the switch after the row and reads the row's help
+/// as its hint, so `Toggle("", isOn:)` is enough there; elsewhere the Toggle's own label names it.
 public struct KitToggleStyle: ToggleStyle {
     public init() {}
 
@@ -15,6 +16,7 @@ public struct KitToggleStyle: ToggleStyle {
 private struct KitSwitch: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.settingsRow) private var row
 
     var body: some View {
         let on = configuration.isOn
@@ -34,8 +36,42 @@ private struct KitSwitch: View {
                 .opacity(isEnabled ? 1 : 0.5)
         }
         .buttonStyle(BareButtonStyle())
-        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+        .accessibilityRepresentation {
+            if let row {
+                // A shown label is read as a second element, and a hidden one turns the switch into a plain toggle
+                // (AXToggle); a blank one named by accessibilityLabel stays a switch (AXSwitch), named once.
+                Toggle("", isOn: configuration.$isOn).toggleStyle(.switch)
+                    .accessibilityLabel(Text(row.label)).accessibilityHint(Text(row.help ?? ""))
+            } else {
+                // The label is a view here, so it can't go in accessibilityLabel (macOS 14); hidden, it still names it.
+                Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch).labelsHidden()
+            }
+        }
+        .preference(key: SettingsRowHasSwitch.self, value: true)
     }
+}
+
+/// The `SettingsRow` a control sits in, for a switch to take its label and help.
+struct SettingsRowText {
+    let label: String
+    let help: String?
+}
+
+private struct SettingsRowKey: EnvironmentKey {
+    static let defaultValue: SettingsRowText? = nil
+}
+
+extension EnvironmentValues {
+    var settingsRow: SettingsRowText? {
+        get { self[SettingsRowKey.self] }
+        set { self[SettingsRowKey.self] = newValue }
+    }
+}
+
+/// Whether a row holds a kit switch, which then reads the row's text, so the row doesn't read it as well.
+struct SettingsRowHasSwitch: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// The kit's small button: at least 24 high, 12pt text, `surface` with a `border` edge, `hover` under the pointer.
@@ -55,6 +91,8 @@ private struct SmallButton: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: KitMetric.settingsButtonRadius)
         configuration.label
+            // Its own width, however little the row leaves it (beside a text field, say).
+            .fixedSize()
             .kitFont(KitMetric.settingsButtonTextSize)
             .foregroundStyle(KitColor.text)
             // + 1: the edge is drawn inside the frame, as the web's border-box border is.
