@@ -126,9 +126,9 @@ struct SettingsView: View {
 
 /// Settings › General: Launch at login, then the kit's update rows over Sparkle (which shows its own windows for the rest).
 private struct GeneralTab: View {
-    @EnvironmentObject var model: AppModel
     @ObservedObject var updater: Updater
     @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginItemError: String?
 
     var body: some View {
         GeneralSettings(
@@ -139,9 +139,10 @@ private struct GeneralTab: View {
                     try LoginItem.setEnabled(on)
                     launchAtLogin = on
                 } catch {
-                    model.log.write("Couldn't change Launch at login: \(error.localizedDescription)")
+                    loginItemError = error.localizedDescription
                 }
             }),
+            launchAtLoginHelp: "Opens Photo Syncer when you log in.",
             showDockIcon: nil, showMenuBarIcon: nil,
             updates: UpdateRows(version: updater.label ?? "", state: updater.state,
                                 automatic: $updater.automaticallyUpdates, beta: $updater.beta,
@@ -151,6 +152,11 @@ private struct GeneralTab: View {
             Text("After an update, macOS may ask for Photos access again.")
                 .font(.system(size: KitMetric.settingsHelpSize))
                 .foregroundStyle(KitColor.muted)
+        }
+        .alert("Couldn't change Launch at login", isPresented: Binding(get: { loginItemError != nil }, set: { if !$0 { loginItemError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(loginItemError ?? "")
         }
     }
 }

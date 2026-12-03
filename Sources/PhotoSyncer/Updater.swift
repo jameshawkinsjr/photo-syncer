@@ -54,8 +54,17 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     /// Sparkle's own "Check for Updates" window.
     func check() {
         guard let controller else { return }
-        state = .checking
+        state = Self.state(beforeCheck: state, sessionInProgress: controller.updater.sessionInProgress)
         controller.updater.checkForUpdates()
+    }
+
+    /// What Check now shows: an install that's held back or under way keeps its sentence (so `syncDidFinish`
+    /// still finds it), and nothing changes while a session is in progress, since Sparkle then starts no new check.
+    nonisolated static func state(beforeCheck current: UpdateState, sessionInProgress: Bool) -> UpdateState {
+        switch current {
+        case .waiting, .installing: return current
+        default: return sessionInProgress ? current : .checking
+        }
     }
 
     /// The sync is over: let a held-back relaunch go.

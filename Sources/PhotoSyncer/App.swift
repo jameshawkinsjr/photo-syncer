@@ -78,8 +78,10 @@ enum Pane: String, Hashable, CaseIterable {
 }
 
 struct ContentView: View {
+    /// Where the sidebar's collapsed state is remembered between launches.
+    static let sidebarCollapsedKey = "sidebarCollapsed"
     @EnvironmentObject var model: AppModel
-    @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
+    @AppStorage(ContentView.sidebarCollapsedKey) private var sidebarCollapsed = false
 
     var body: some View {
         // The title bar's height (the compact toolbar makes it taller than the kit's 28), read before the split
