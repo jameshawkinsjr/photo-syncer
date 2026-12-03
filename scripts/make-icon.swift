@@ -14,86 +14,66 @@ guard CommandLine.arguments.count == 2 else {
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
-/// Draws the icon into a square context `side` pixels across, on a 1024-unit canvas.
+/// A photo with a sync badge, drawn flat to the Devonshire Labs icon style
+/// (devonshire-labs/docs/app-icon-style.md): one tile colour, white shapes, one accent, no shadows inside.
 func drawIcon(in context: CGContext, side: CGFloat) {
     context.scaleBy(x: side / 1024, y: side / 1024)
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-    func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
-        CGColor(colorSpace: colorSpace, components: [r, g, b, a])!
+    func hex(_ value: Int, _ alpha: CGFloat = 1) -> CGColor {
+        CGColor(colorSpace: colorSpace, components: [CGFloat(value >> 16 & 0xFF) / 255, CGFloat(value >> 8 & 0xFF) / 255, CGFloat(value & 0xFF) / 255, alpha])!
     }
+    let sky = hex(0x38B6F8), white = hex(0xFFFFFF), sun = hex(0xFFC53D)
 
-    // The standard macOS icon shape, with a blue-to-violet gradient.
-    let body = CGRect(x: 100, y: 100, width: 824, height: 824)
-    let shape = CGPath(roundedRect: body, cornerWidth: 186, cornerHeight: 186, transform: nil)
+    // The standard macOS icon shape in one flat colour.
+    let shape = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 186, cornerHeight: 186, transform: nil)
     context.saveGState()
-    context.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: color(0, 0, 0, 0.32))
+    context.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: hex(0x000000, 0.3))
     context.addPath(shape)
-    context.setFillColor(color(0.25, 0.40, 0.92))
+    context.setFillColor(sky)
     context.fillPath()
     context.restoreGState()
-    context.saveGState()
-    context.addPath(shape)
-    context.clip()
-    let gradient = CGGradient(colorsSpace: colorSpace,
-                              colors: [color(0.33, 0.62, 1.0), color(0.42, 0.30, 0.90)] as CFArray, locations: [0, 1])!
-    context.drawLinearGradient(gradient, start: CGPoint(x: 512, y: body.maxY), end: CGPoint(x: 512, y: body.minY), options: [])
-    context.restoreGState()
 
-    // Two stacked photos, the back one tilted.
-    func photo(center: CGPoint, angle: CGFloat, alpha: CGFloat) {
-        context.saveGState()
-        context.translateBy(x: center.x, y: center.y)
-        context.rotate(by: angle)
-        let card = CGRect(x: -230, y: -175, width: 460, height: 350)
-        context.setShadow(offset: CGSize(width: 0, height: -8), blur: 18, color: color(0, 0, 0, 0.25))
-        context.addPath(CGPath(roundedRect: card, cornerWidth: 26, cornerHeight: 26, transform: nil))
-        context.setFillColor(color(1, 1, 1, alpha))
-        context.fillPath()
-        context.setShadow(offset: .zero, blur: 0, color: nil)
-        // The picture inside the white border: sky, sun, hills.
-        let picture = card.insetBy(dx: 26, dy: 26)
-        context.addPath(CGPath(roundedRect: picture, cornerWidth: 12, cornerHeight: 12, transform: nil))
-        context.clip()
-        let sky = CGGradient(colorsSpace: colorSpace, colors: [color(0.55, 0.80, 1.0), color(0.85, 0.93, 1.0)] as CFArray, locations: [0, 1])!
-        context.drawLinearGradient(sky, start: CGPoint(x: 0, y: picture.maxY), end: CGPoint(x: 0, y: picture.minY), options: [])
-        context.setFillColor(color(1.0, 0.80, 0.25))
-        context.fillEllipse(in: CGRect(x: 70, y: 40, width: 80, height: 80))
-        context.setFillColor(color(0.20, 0.66, 0.45))
-        context.move(to: CGPoint(x: picture.minX, y: picture.minY))
-        context.addLine(to: CGPoint(x: picture.minX, y: -40))
-        context.addLine(to: CGPoint(x: -90, y: 60))
-        context.addLine(to: CGPoint(x: 20, y: -30))
-        context.addLine(to: CGPoint(x: 110, y: 20))
-        context.addLine(to: CGPoint(x: picture.maxX, y: -70))
-        context.addLine(to: CGPoint(x: picture.maxX, y: picture.minY))
+    // One photo: a white card with two mountains cut out of it and a sun.
+    let card = CGRect(x: 211, y: 413, width: 460, height: 350)
+    context.setFillColor(white)
+    context.addPath(CGPath(roundedRect: card, cornerWidth: 52, cornerHeight: 52, transform: nil))
+    context.fillPath()
+    let picture = card.insetBy(dx: 46, dy: 46)
+    context.saveGState()
+    context.addPath(CGPath(roundedRect: picture, cornerWidth: 20, cornerHeight: 20, transform: nil))
+    context.clip()
+    context.setFillColor(sky)
+    for (peak, halfWidth) in [(CGPoint(x: picture.minX + 120, y: picture.minY + 170), CGFloat(130)),
+                              (CGPoint(x: picture.minX + 270, y: picture.minY + 105), CGFloat(140))] {
+        context.move(to: CGPoint(x: peak.x - halfWidth, y: picture.minY - 10))
+        context.addLine(to: peak)
+        context.addLine(to: CGPoint(x: peak.x + halfWidth, y: picture.minY - 10))
         context.closePath()
         context.fillPath()
-        context.restoreGState()
     }
-    photo(center: CGPoint(x: 480, y: 560), angle: 0.12, alpha: 0.75)
-    photo(center: CGPoint(x: 512, y: 520), angle: -0.05, alpha: 1)
+    context.restoreGState()
+    context.setFillColor(sun)
+    context.fillEllipse(in: CGRect(x: picture.maxX - 104, y: picture.maxY - 104, width: 66, height: 66))
 
-    // A sync badge in the bottom-right corner: two arrows chasing round a circle.
-    let badge = CGPoint(x: 720, y: 300)
-    context.setFillColor(color(1, 1, 1))
-    context.setShadow(offset: CGSize(width: 0, height: -6), blur: 14, color: color(0, 0, 0, 0.3))
-    context.fillEllipse(in: CGRect(x: badge.x - 130, y: badge.y - 130, width: 260, height: 260))
-    context.setShadow(offset: .zero, blur: 0, color: nil)
-    let arrowColor = color(0.30, 0.42, 0.95)
-    context.setStrokeColor(arrowColor)
-    context.setFillColor(arrowColor)
-    context.setLineWidth(30)
+    // The sync badge on the photo's corner, set apart from the card by a ring of the tile colour.
+    let badge = CGPoint(x: card.maxX - 6, y: card.minY - 4), radius: CGFloat = 118, ring: CGFloat = 30
+    context.setFillColor(sky)
+    context.fillEllipse(in: CGRect(x: badge.x - radius - ring, y: badge.y - radius - ring, width: 2 * (radius + ring), height: 2 * (radius + ring)))
+    context.setFillColor(white)
+    context.fillEllipse(in: CGRect(x: badge.x - radius, y: badge.y - radius, width: 2 * radius, height: 2 * radius))
+    // Two arrows chasing round the badge.
+    context.setStrokeColor(sky)
+    context.setFillColor(sky)
+    context.setLineWidth(28)
     context.setLineCap(.round)
-    let radius: CGFloat = 72
-    for start in [CGFloat.pi * 0.15, CGFloat.pi * 1.15] {
-        let end = start + .pi * 0.62
-        context.addArc(center: badge, radius: radius, startAngle: start, endAngle: end, clockwise: false)
+    let arc: CGFloat = 60, head: CGFloat = 38
+    for start in [CGFloat.pi * 0.25, CGFloat.pi * 1.25] {
+        let end = start + .pi * 0.55
+        context.addArc(center: badge, radius: arc, startAngle: start, endAngle: end, clockwise: false)
         context.strokePath()
-        // Arrowhead at the end of the arc, pointing along it.
-        let tip = CGPoint(x: badge.x + radius * cos(end + 0.28), y: badge.y + radius * sin(end + 0.28))
-        let back = end - 0.05
-        let outer = CGPoint(x: badge.x + (radius + 34) * cos(back), y: badge.y + (radius + 34) * sin(back))
-        let inner = CGPoint(x: badge.x + (radius - 34) * cos(back), y: badge.y + (radius - 34) * sin(back))
+        let tip = CGPoint(x: badge.x + arc * cos(end + 0.6), y: badge.y + arc * sin(end + 0.6))
+        let outer = CGPoint(x: badge.x + (arc + head) * cos(end), y: badge.y + (arc + head) * sin(end))
+        let inner = CGPoint(x: badge.x + (arc - head) * cos(end), y: badge.y + (arc - head) * sin(end))
         context.move(to: tip)
         context.addLine(to: outer)
         context.addLine(to: inner)
