@@ -181,6 +181,7 @@ struct SharingTests {
         """
         let config = try JSONDecoder.syncer.decode(AppConfig.self, from: Data(json.utf8))
         #expect(config.mappings.first?.source == .photosAlbum(localIdentifier: "AAA/L0/040", title: "Frames › Family", cloudIdentifier: nil))
+        #expect(config.mappings.first?.autoSyncMinutes == nil, "auto-sync is off for mappings saved before it existed")
     }
 }
 

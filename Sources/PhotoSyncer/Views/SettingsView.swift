@@ -124,9 +124,11 @@ struct SettingsView: View {
     }
 }
 
-/// Settings › General: Launch at login, then the kit's update rows over Sparkle (which shows its own windows for the rest).
+/// Settings › General: Launch at login, the Dock and menu bar icons, then the kit's update rows over Sparkle
+/// (which shows its own windows for the rest).
 private struct GeneralTab: View {
     @ObservedObject var updater: Updater
+    @EnvironmentObject var presence: AppPresence
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var loginItemError: String?
 
@@ -143,13 +145,13 @@ private struct GeneralTab: View {
                 }
             }),
             launchAtLoginHelp: "Opens Photo Syncer when you log in.",
-            showDockIcon: nil, showMenuBarIcon: nil,
+            showDockIcon: $presence.showDockIcon, showMenuBarIcon: $presence.showMenuBarIcon,
             updates: UpdateRows(version: updater.label ?? "", state: updater.state,
                                 automatic: $updater.automaticallyUpdates, beta: $updater.beta,
                                 when: " when no sync is running", waitFor: "the running sync finishes",
                                 checkNow: { updater.check() })
         ) {
-            Text("After an update, macOS may ask for Photos access again.")
+            Text("Closing the window leaves Photo Syncer running, so auto-sync carries on while the Mac is awake. Turn auto-sync on in a mapping's ⋯ menu. After an update, macOS may ask for Photos access again.")
                 .font(.system(size: KitMetric.settingsHelpSize))
                 .foregroundStyle(KitColor.muted)
         }

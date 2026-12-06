@@ -6,11 +6,16 @@ import SwiftUI
 struct PhotoSyncerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var model = AppModel()
+    /// The Dock and menu bar icon switches in Settings › General.
+    @StateObject private var presence = AppDelegate.presence
 
     var body: some Scene {
         Window("Photo Syncer", id: "main") {
             ContentView()
                 .environmentObject(model)
+                .environmentObject(presence)
+                .onAppear { presence.windowOpened() }
+                .onDisappear { presence.windowClosed() }
                 .frame(minWidth: 820, minHeight: 520)
         }
         // The kit's sidebar runs to the top of the window, under the traffic lights.
@@ -31,11 +36,48 @@ struct PhotoSyncerApp: App {
                 Button("Show Log Files") { model.openLogFolder() }
             }
         }
+        MenuBarExtra("Photo Syncer", systemImage: "photo.stack", isInserted: $presence.showMenuBarIcon) {
+            MenuBarMenu().environmentObject(model)
+        }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    static let presence = AppPresence(hasMenuBarIcon: true)
+
+    /// Keeps running with the window closed, so auto-sync carries on, unless that would leave no Dock or
+    /// menu bar icon to come back through (or quit from).
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !Self.presence.showMenuBarIcon && !Self.presence.showDockIcon
+    }
+}
+
+/// The menu bar icon's menu: open the window, sync, see when auto-sync runs next, quit.
+private struct MenuBarMenu: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open Photo Syncer") {
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Divider()
+        if model.isSyncing {
+            Text("Syncing…")
+            Button("Stop") { model.cancel() }
+        } else {
+            if let next = model.nextAutoSync {
+                Text(next <= Date() ? "Auto-sync due now" : "Next auto-sync \(next.relative)")
+            }
+            Button("Sync All") { model.syncAll() }
+                .disabled(model.config.mappings.filter(\.enabled).isEmpty)
+        }
+        Divider()
+        Button("Quit Photo Syncer") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
 }
 
 /// "Photo Syncer > Settings…" (⌘,): brings the window forward on Settings › General.
