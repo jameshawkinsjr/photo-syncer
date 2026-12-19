@@ -36,6 +36,8 @@ Photos › Frames › Family ──┬──▶ Amazon Photos / Family
 - Updates itself (Sparkle): checks every hour, installs by itself, and waits for a running
   sync to finish before restarting. **Settings › General** (⌘,) has **Automatically update**
   with **Check now**, **Get beta builds** and **Launch at login**.
+- Auto-sync: each mapping can sync on its own every 15 minutes, hour, 6 hours or day. Closing
+  the window leaves the app running in the menu bar so auto-sync carries on.
 - Never deletes anything from a service.
 
 ## Install
@@ -55,6 +57,14 @@ Download [Photo-Syncer.dmg](https://releases.devonshirelabs.io/photo-syncer/Phot
    account. **Estimate Sizes** there adds up the albums that account syncs and shows roughly
    how big they'd be at each level. Settings apply to photos uploaded from then on.
 4. **Sync All** (⇧⌘S). Each row shows what happened; the **Log** has the details.
+5. Optional: **Auto-sync** in a mapping's ⋯ menu syncs it on its own (every 15 minutes, hour,
+   6 hours or day), counted from its last sync on any Mac. It runs only while the app is open and
+   the Mac is awake: closing the window keeps Photo Syncer running, with an icon in the menu bar
+   (Open, Sync All, Stop, when the next auto-sync is, Quit). Turn on **Launch at login** in
+   **Settings › General** to keep it going; **Show Dock icon** and **Show menu bar icon** are
+   there too (with both off, closing the window quits). Auto-sync never asks anything: it skips
+   a run while another Mac is syncing, skips Photos albums until you've allowed Photos access,
+   and a big first sync still waits for you to choose how it starts.
 
 ### What counts as "new"
 
@@ -225,6 +235,8 @@ that copy: change the kit, then sync and commit the copy.
   - `Services/`: one client per service, behind `RemoteService`.
   - `Sync/SyncPlanner.swift`: what's new, matched, or to upload (pure, tested).
   - `Sync/SyncEngine.swift`: runs a mapping, Pix-Star overflow, backups, the log.
+  - `Sync/AutoSyncSchedule.swift`: which mappings auto-sync is due for (pure, tested); the app's
+    once-a-minute timer is in `AppModel`.
   - `Store/`: where files live (`Storage`: sync data folder versus this Mac's folder, moving
     between them, the `SyncLock`), and the per-mapping `Ledger` (merged on save).
 - `Sources/PhotoSyncer`: the SwiftUI app (the kit's sidebar beside each pane, in `App.swift`), in-app

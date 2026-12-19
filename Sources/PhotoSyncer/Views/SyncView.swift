@@ -103,6 +103,11 @@ struct MappingRow: View {
                     }
                 }
                 statusLine
+                if let next = model.nextAutoSync(mapping), let minutes = mapping.autoSyncMinutes {
+                    Text("Auto-sync \(AutoSyncSchedule.label(minutes: minutes).lowercased()) · "
+                         + (next <= Date() ? "due now" : "next \(next.relative)"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if let progress = status.progress {
                     VStack(alignment: .leading, spacing: 2) {
                         if progress.total > 0 {
@@ -129,6 +134,15 @@ struct MappingRow: View {
                         updated.enabled.toggle()
                         model.upsertMapping(updated)
                     }
+                    Picker("Auto-sync", selection: Binding(get: { mapping.autoSyncMinutes }, set: { minutes in
+                        var updated = mapping
+                        updated.autoSyncMinutes = minutes
+                        model.upsertMapping(updated)
+                    })) {
+                        Text("Off").tag(Int?.none)
+                        ForEach(AutoSyncSchedule.choices, id: \.self) { Text(AutoSyncSchedule.label(minutes: $0)).tag(Int?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
                     Divider()
                     Button("Mark Everything as Already Synced") { model.markAllSynced(mapping) }
                     Button("Forget Sync History") { model.resetHistory(mapping) }

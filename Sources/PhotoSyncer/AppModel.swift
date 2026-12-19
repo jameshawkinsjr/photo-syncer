@@ -40,6 +40,11 @@ final class AppModel: ObservableObject {
     @Published var lockConflict: LockConflict?
 
     private var syncTask: Task<Void, Never>?
+    /// This Mac's last automatic try per mapping, so a failing one waits a whole interval. In memory only:
+    /// after a relaunch the shared `lastSynced` is enough, and writing tries to config.json would churn it between Macs.
+    @Published private(set) var autoSyncAttempts: [UUID: Date] = [:]
+    /// No automatic sync before this (just after waking, while the network comes back).
+    private var autoSyncHeldUntil = Date.distantPast
     /// Service clients made during a sync, so refreshed cookies can be saved afterwards.
     private var liveServices: [UUID: RemoteService] = [:]
 
@@ -52,6 +57,15 @@ final class AppModel: ObservableObject {
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.reloadIfChanged()
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.autoSyncHeldUntil = Date().addingTimeInterval(90) }
+        }
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
+                self?.autoSyncTick()
             }
         }
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -258,6 +272,34 @@ final class AppModel: ObservableObject {
         run([mapping], confirmed: confirmed ? [mapping.id] : [])
     }
 
+    /// When a mapping next syncs on its own, or nil if auto-sync is off.
+    func nextAutoSync(_ mapping: Mapping) -> Date? {
+        AutoSyncSchedule.nextRun(mapping, lastAttempt: autoSyncAttempts[mapping.id])
+    }
+
+    /// The soonest auto-sync of any mapping, for the menu bar.
+    var nextAutoSync: Date? { config.mappings.compactMap(nextAutoSync).min() }
+
+    /// Once a minute: syncs the mappings whose auto-sync is due. Never asks anything: no Photos prompt,
+    /// no lock alert, no big first sync without the person's say-so (the engine stops at `needsReview`).
+    private func autoSyncTick(now: Date = Date()) {
+        guard !isSyncing, now >= autoSyncHeldUntil else { return }
+        reloadIfChanged()
+        var due = AutoSyncSchedule.due(config.mappings, lastAttempts: autoSyncAttempts, now: now)
+        // Waiting for the person to choose how a big first sync starts.
+        due.removeAll { if case .needsReview = statuses[$0.id]?.outcome { true } else { false } }
+        guard !due.isEmpty else { return }
+        for mapping in due { autoSyncAttempts[mapping.id] = now }
+        if !PhotosLibrary.isAuthorized {
+            let albums = due.filter { if case .photosAlbum = $0.source { true } else { false } }
+            if !albums.isEmpty {
+                log.write("Auto-sync skipped \(albums.map(\.source.shortName).joined(separator: ", ")): no access to Photos. Sync it by hand once to allow access.")
+                due.removeAll { mapping in albums.contains { $0.id == mapping.id } }
+            }
+        }
+        run(due, confirmed: [], automatic: true)
+    }
+
     /// Syncs even though another Mac seems to be syncing (it may have crashed or gone to sleep).
     func syncAnyway(_ conflict: LockConflict) {
         lockConflict = nil
@@ -268,11 +310,17 @@ final class AppModel: ObservableObject {
         syncTask?.cancel()
     }
 
-    private func run(_ mappings: [Mapping], confirmed: Set<UUID>, force: Bool = false) {
+    private func run(_ mappings: [Mapping], confirmed: Set<UUID>, force: Bool = false, automatic: Bool = false) {
         guard !isSyncing, !mappings.isEmpty else { return }
+        let kind = automatic ? "Auto-sync" : "Sync"
         do {
             try lock.acquire(force: force)
         } catch SyncLock.Failure.busy(let holder) {
+            if automatic {
+                // Never take the lock from another Mac unasked; this tries again after the interval.
+                log.write("Auto-sync skipped: \(holder.mac) is syncing")
+                return
+            }
             lockConflict = LockConflict(holder: holder, mappings: mappings, confirmed: confirmed)
             return
         } catch {
@@ -290,11 +338,11 @@ final class AppModel: ObservableObject {
             statuses[mapping.id, default: MappingStatus()].progress = SyncProgress(mappingId: mapping.id, phase: "Waiting…")
             statuses[mapping.id]?.outcome = nil
         }
-        log.write("Sync started (\(mappings.count) \(mappings.count == 1 ? "mapping" : "mappings"))")
+        log.write("\(kind) started (\(mappings.count) \(mappings.count == 1 ? "mapping" : "mappings"))")
         syncTask = Task {
             // Ask rather than fail: an ad hoc rebuild changes the app's signature, and macOS
             // then forgets the Photos permission. If it was denied, this returns at once.
-            if mappings.contains(where: { if case .photosAlbum = $0.source { true } else { false } }) {
+            if !automatic, mappings.contains(where: { if case .photosAlbum = $0.source { true } else { false } }) {
                 _ = await PhotosLibrary.requestAccess()
             }
             for mapping in mappings {
@@ -319,7 +367,7 @@ final class AppModel: ObservableObject {
             heartbeat.cancel()
             lock.release()
             refreshCounts()
-            log.write(Task.isCancelled ? "Sync cancelled" : "Sync finished")
+            log.write(Task.isCancelled ? "\(kind) cancelled" : "\(kind) finished")
             isSyncing = false
             updater.syncDidFinish()
         }

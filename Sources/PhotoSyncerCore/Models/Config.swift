@@ -167,6 +167,8 @@ public struct Mapping: Codable, Identifiable, Hashable, Sendable {
     public var overflowDestinations: [DestinationRef]
     /// Never synced, or the person hasn't reviewed the first sync yet.
     public var lastSynced: Date?
+    /// Sync on its own this often (minutes) while the app runs; nil is off. See `AutoSyncSchedule`.
+    public var autoSyncMinutes: Int?
 
     public init(id: UUID = UUID(), source: SourceRef, accountId: UUID, destination: DestinationRef,
                 enabled: Bool = true, overflowDestinations: [DestinationRef] = [], lastSynced: Date? = nil) {
