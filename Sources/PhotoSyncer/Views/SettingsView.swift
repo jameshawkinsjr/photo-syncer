@@ -31,7 +31,6 @@ struct SettingsView: View {
             SettingsTab(id: SettingsPage.syncData.rawValue, title: SettingsPage.syncData.title) { syncData },
             SettingsTab(id: SettingsPage.thisMac.rawValue, title: SettingsPage.thisMac.title) { thisMac },
         ], selection: Binding(get: { model.settingsTab.rawValue }, set: { model.settingsTab = SettingsPage(rawValue: $0) ?? .general }))
-        .navigationTitle("Settings")
         .task {
             lockHolder = model.lock.blocker()
             if PhotosLibrary.isAuthorized {
