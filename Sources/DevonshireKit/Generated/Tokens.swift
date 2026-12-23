@@ -4,32 +4,44 @@ import SwiftUI
 import AppKit
 
 /// The kit's palette. Each colour follows the appearance it is drawn in, light or dark.
+/// An app with a look of its own names its colours in its Info.plist, under DevonshireKitColors: a dictionary from a
+/// colour's name here to "RRGGBB RRGGBB", light then dark. A colour it leaves out, or writes any other way, is the kit's.
 public enum KitColor {
-    public static let page = pair(0xFFFFFF, 0x101113)
-    public static let sidebar = pair(0xF5F5F7, 0x0B0C0D)
-    public static let surface = pair(0xFFFFFF, 0x141517)
-    public static let surface2 = pair(0xF7F7F9, 0x17181B)
-    public static let card = pair(0xFFFFFF, 0x1A1B1E)
-    public static let hover = pair(0xEEEEF1, 0x202125)
-    public static let selected = pair(0xE7E8EE, 0x26272D)
-    public static let border = pair(0xE4E4E8, 0x25262A)
-    public static let borderStrong = pair(0xD4D4DA, 0x33343A)
-    public static let text = pair(0x1B1B1F, 0xF2F3F5)
-    public static let text2 = pair(0x3C3D44, 0xD4D5DA)
-    public static let muted = pair(0x6B6F76, 0x8D9099)
-    public static let faint = pair(0x9A9DA4, 0x61646C)
-    public static let accent = pair(0x5E6AD2, 0x6E79D6)
-    public static let accentText = pair(0xFFFFFF, 0xFFFFFF)
-    public static let accentSoft = pair(0xEBECFB, 0x23253A)
-    public static let danger = pair(0xC4362B, 0xE5776D)
-    public static let dangerSoft = pair(0xFDEAEA, 0x3A1F21)
-    public static let warning = pair(0xB7791F, 0xE2A33B)
-    public static let warningSoft = pair(0xFCF1DC, 0x33280F)
-    public static let ok = pair(0x2F8F5B, 0x4CB782)
-    public static let okSoft = pair(0xE4F6EB, 0x1C3326)
+    public static let page = pair("page", 0xFFFFFF, 0x101113)
+    public static let sidebar = pair("sidebar", 0xF5F5F7, 0x0B0C0D)
+    public static let surface = pair("surface", 0xFFFFFF, 0x141517)
+    public static let surface2 = pair("surface2", 0xF7F7F9, 0x17181B)
+    public static let card = pair("card", 0xFFFFFF, 0x1A1B1E)
+    public static let hover = pair("hover", 0xEEEEF1, 0x202125)
+    public static let selected = pair("selected", 0xE7E8EE, 0x26272D)
+    public static let border = pair("border", 0xE4E4E8, 0x25262A)
+    public static let borderStrong = pair("borderStrong", 0xD4D4DA, 0x33343A)
+    public static let text = pair("text", 0x1B1B1F, 0xF2F3F5)
+    public static let text2 = pair("text2", 0x3C3D44, 0xD4D5DA)
+    public static let muted = pair("muted", 0x6B6F76, 0x8D9099)
+    public static let faint = pair("faint", 0x9A9DA4, 0x61646C)
+    public static let accent = pair("accent", 0x5E6AD2, 0x6E79D6)
+    public static let accentText = pair("accentText", 0xFFFFFF, 0xFFFFFF)
+    public static let accentSoft = pair("accentSoft", 0xEBECFB, 0x23253A)
+    public static let danger = pair("danger", 0xC4362B, 0xE5776D)
+    public static let dangerSoft = pair("dangerSoft", 0xFDEAEA, 0x3A1F21)
+    public static let warning = pair("warning", 0xB7791F, 0xE2A33B)
+    public static let warningSoft = pair("warningSoft", 0xFCF1DC, 0x33280F)
+    public static let ok = pair("ok", 0x2F8F5B, 0x4CB782)
+    public static let okSoft = pair("okSoft", 0xE4F6EB, 0x1C3326)
 
-    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
+    private static let appColors = Bundle.main.object(forInfoDictionaryKey: "DevonshireKitColors") as? [String: String] ?? [:]
+
+    /// "RRGGBB RRGGBB" as a light and a dark value; nil for anything else.
+    static func parse(_ entry: String?) -> (light: UInt32, dark: UInt32)? {
+        let parts = (entry ?? "").split(separator: " ")
+        guard parts.count == 2, parts.allSatisfy({ $0.count == 6 }), let light = UInt32(parts[0], radix: 16), let dark = UInt32(parts[1], radix: 16) else { return nil }
+        return (light, dark)
+    }
+
+    private static func pair(_ name: String, _ kitLight: UInt32, _ kitDark: UInt32) -> Color {
+        let (light, dark) = parse(appColors[name]) ?? (kitLight, kitDark)
+        return Color(nsColor: NSColor(name: nil) { appearance in
             rgb(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
         })
     }
