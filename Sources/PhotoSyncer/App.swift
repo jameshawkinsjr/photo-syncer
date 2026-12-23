@@ -15,7 +15,6 @@ struct PhotoSyncerApp: App {
                 .environmentObject(model)
                 .environmentObject(presence)
                 .onAppear { presence.windowOpened() }
-                .onDisappear { presence.windowClosed() }
                 .frame(minWidth: 820, minHeight: 520)
         }
         // The kit's sidebar runs to the top of the window, under the traffic lights.
@@ -45,6 +44,19 @@ struct PhotoSyncerApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let presence = AppPresence(hasMenuBarIcon: true)
+
+    /// SwiftUI gives the window its scene's id. Its title changes with the page.
+    static func isMainWindow(_ window: NSWindow) -> Bool { window.identifier?.rawValue == "main" }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.presence.trackMainWindow(where: Self.isMainWindow)
+    }
+
+    /// SwiftUI doesn't reopen a closed window when the app is opened again (from the Dock, say).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { Self.presence.reopenMainWindow(where: Self.isMainWindow) }
+        return true
+    }
 
     /// Keeps running with the window closed, so auto-sync carries on, unless that would leave no Dock or
     /// menu bar icon to come back through (or quit from).

@@ -60,6 +60,10 @@ if [ -n "$(git status --porcelain)" ]; then
     fail "Commit or stash your changes first: a release is built from the committed code."
 fi
 
+if ! scripts/sync-kit.sh --check >&2; then
+    fail "Sources/DevonshireKit doesn't match the kit in $KIT. Bring that checkout up to date, run scripts/sync-kit.sh and commit the copy."
+fi
+
 TAG="v$VERSION-$(git rev-list --count HEAD)"
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
     fail "Release $TAG already exists. Commit something new first."

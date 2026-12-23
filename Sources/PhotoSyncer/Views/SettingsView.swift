@@ -128,36 +128,21 @@ struct SettingsView: View {
 private struct GeneralTab: View {
     @ObservedObject var updater: Updater
     @EnvironmentObject var presence: AppPresence
-    @State private var launchAtLogin = LoginItem.isEnabled
-    @State private var loginItemError: String?
 
     var body: some View {
         GeneralSettings(
             app: "Photo Syncer",
-            launchAtLogin: Binding(get: { launchAtLogin }, set: { on in
-                // The switch moves only once macOS has taken the change, so a failure leaves it where it was.
-                do {
-                    try LoginItem.setEnabled(on)
-                    launchAtLogin = on
-                } catch {
-                    loginItemError = error.localizedDescription
-                }
-            }),
-            launchAtLoginHelp: "Opens Photo Syncer when you log in.",
+            launchAtLogin: nil, launchAtLoginHelp: "Opens Photo Syncer when you log in.",
+            managesLoginItem: true, // the kit's switch and its failure alert
             showDockIcon: $presence.showDockIcon, showMenuBarIcon: $presence.showMenuBarIcon,
             updates: UpdateRows(version: updater.label ?? "", state: updater.state,
                                 automatic: $updater.automaticallyUpdates, beta: $updater.beta,
-                                when: " when no sync is running", waitFor: "the running sync finishes",
+                                when: " when you quit", waitFor: "the running sync finishes",
                                 checkNow: { updater.check() })
         ) {
             Text("Closing the window leaves Photo Syncer running, so auto-sync carries on while the Mac is awake. Turn auto-sync on in a mapping's ⋯ menu. After an update, macOS may ask for Photos access again.")
                 .font(.system(size: KitMetric.settingsHelpSize))
                 .foregroundStyle(KitColor.muted)
-        }
-        .alert("Couldn't change Launch at login", isPresented: Binding(get: { loginItemError != nil }, set: { if !$0 { loginItemError = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(loginItemError ?? "")
         }
     }
 }

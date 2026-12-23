@@ -15,7 +15,7 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
         let bundle = Bundle.main
         guard bundle.bundleURL.pathExtension == "app" else { return nil }
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        return "\(version) (\(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))"
+        return KitCopy.versionLabel(version, build: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
     }()
     private var controller: SPUStandardUpdaterController?
     private let isSyncing: () -> Bool
@@ -54,17 +54,9 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     /// Sparkle's own "Check for Updates" window.
     func check() {
         guard let controller else { return }
-        state = Self.state(beforeCheck: state, sessionInProgress: controller.updater.sessionInProgress)
+        state = UpdateReducer.beforeCheck(state, canCheck: controller.updater.canCheckForUpdates,
+                                          sessionInProgress: controller.updater.sessionInProgress)
         controller.updater.checkForUpdates()
-    }
-
-    /// What Check now shows: an install that's held back or under way keeps its sentence (so `syncDidFinish`
-    /// still finds it), and nothing changes while a session is in progress, since Sparkle then starts no new check.
-    nonisolated static func state(beforeCheck current: UpdateState, sessionInProgress: Bool) -> UpdateState {
-        switch current {
-        case .waiting, .installing: return current
-        default: return sessionInProgress ? current : .checking
-        }
     }
 
     /// The sync is over: let a held-back relaunch go.
@@ -75,13 +67,13 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
         relaunch()
     }
 
-    /// Where a check leaves things: no update, an error, or (no error) whatever the cycle already said.
-    nonisolated static func state(afterCheck error: Error?, was current: UpdateState) -> UpdateState {
-        guard let error = error as NSError? else { return current == .checking ? .idle : current }
-        switch error.code {
-        case Int(SUError.noUpdateError.rawValue): return .upToDate(checkedAt: Date())
+    /// Sparkle's errors in the kit's words. The domain is checked too, since another domain can use the same code.
+    nonisolated static func outcome(_ error: Error?) -> UpdateOutcome {
+        guard let error = error as NSError? else { return .finished }
+        switch (error.domain, error.code) {
+        case (SUSparkleErrorDomain, Int(SUError.noUpdateError.rawValue)): return .noUpdate
         // Declined the installer's password prompt: the update is still there to install.
-        case Int(SUError.installationCanceledError.rawValue): return current == .checking ? .idle : current
+        case (SUSparkleErrorDomain, Int(SUError.installationCanceledError.rawValue)): return .installDeclined
         default: return .failed(message: error.localizedDescription)
         }
     }
@@ -91,21 +83,21 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        let latest = item.displayVersionString
+        let latest = KitCopy.versionLabel(item.displayVersionString, build: item.versionString)
         MainActor.assumeIsolated { state = .available(latest: latest) }
     }
 
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
-        let latest = item.displayVersionString
+        let latest = KitCopy.versionLabel(item.displayVersionString, build: item.versionString)
         MainActor.assumeIsolated { state = .installing(latest: latest) }
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
-        MainActor.assumeIsolated { state = Self.state(afterCheck: error, was: state) }
+        MainActor.assumeIsolated { state = UpdateReducer.afterCheck(Self.outcome(error), was: state) }
     }
 
     nonisolated func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem, untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
-        let latest = item.displayVersionString
+        let latest = KitCopy.versionLabel(item.displayVersionString, build: item.versionString)
         return MainActor.assumeIsolated {
             guard isSyncing() else { return false }
             postponedRelaunch = installHandler
