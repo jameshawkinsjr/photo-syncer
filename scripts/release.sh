@@ -23,6 +23,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/common.sh
+# Signed as every release so far. macOS ties the app's permissions to its certificate, and build-app.sh would take a
+# newer Apple certificate by itself once the keychain has one.
+export CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-$LOCAL_SIGNING_NAME}"
 
 KIT="${DEVONSHIRE_LABS_DIR:-$HOME/Projects/devonshire-labs}"
 

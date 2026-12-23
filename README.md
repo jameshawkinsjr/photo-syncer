@@ -213,6 +213,7 @@ With only the Command Line Tools, the macOS 27 SDK's SwiftUI needs a macro plugi
 with Xcode, so the scripts build against the newest macOS 26 SDK instead (`choose_sdk` in
 `scripts/common.sh`). Signing uses a Developer ID or Apple Development certificate if the
 keychain has one, then the self-signed one `scripts/make-signing-cert.sh` creates, else ad hoc.
+`scripts/release.sh` always signs with the self-signed one, so an update keeps its Photos access.
 With ad hoc signing macOS asks for Photos access again after each rebuild; run
 `scripts/make-signing-cert.sh` once to keep the permission across rebuilds.
 
