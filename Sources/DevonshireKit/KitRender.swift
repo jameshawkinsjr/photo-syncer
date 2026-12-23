@@ -11,7 +11,11 @@ public enum KitRender {
         // The view's appearance picks light or dark, as the system's does in a running app.
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.layoutSubtreeIfNeeded()
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        // Two pixels to each point, so the PNG is sharp on a Retina screen whatever the machine's scale.
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        bitmap.size = size
         host.cacheDisplay(in: host.bounds, to: bitmap)
         return bitmap.representation(using: .png, properties: [:])
     }

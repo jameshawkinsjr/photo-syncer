@@ -33,9 +33,9 @@ Photos › Frames › Family ──┬──▶ Amazon Photos / Family
   drive, and every Mac knows what's already been synced.
 - Pix-Star's 3,000-photos-per-album limit is handled by rolling over into `<album> 2`, `<album> 3`, ….
 - Pix-Star album backup, with a list of the photos that aren't in a local folder.
-- Updates itself (Sparkle): checks every hour, installs by itself, and waits for a running
-  sync to finish before restarting. **Settings › General** (⌘,) has **Automatically update**
-  with **Check now**, **Get beta builds** and **Launch at login**.
+- Updates itself (Sparkle): checks every hour, downloads a newer build and installs it when you
+  quit, and holds a relaunch you ask for until a running sync finishes. **Settings › General** (⌘,)
+  has **Automatically update** with **Check now**, **Get beta builds** and **Launch at login**.
 - Auto-sync: each mapping can sync on its own every 15 minutes, hour, 6 hours or day. Closing
   the window leaves the app running in the menu bar so auto-sync carries on.
 - Never deletes anything from a service.
@@ -175,9 +175,9 @@ files) in one throwaway folder.
 
 The app updates itself with Sparkle 2 from `https://releases.devonshirelabs.io/photo-syncer/appcast.xml`
 (set in `Resources/Info.plist`, with the public key that checks each download). It looks at
-launch and every hour, downloads a newer build and installs it by itself. If a sync is
-running, the restart waits until it ends. **Get beta builds** (Settings › General) also takes
-builds published to the beta channel.
+launch and every hour, downloads a newer build and installs it when you quit. If a sync is
+running when you choose to relaunch, the relaunch waits until it ends. **Get beta builds**
+(Settings › General) also takes builds published to the beta channel.
 
 **Publish** (on the Mac you build on): commit your changes, then run `scripts/release.sh`
 (optionally `--notes "What changed"`; the notes default to the commit titles since the last
@@ -186,8 +186,10 @@ release). It builds the app, hands it to the publish kit in the devonshire-labs 
 which packs the disk image and updates the appcast, then tags the commit `v<version>-<build>`
 (pushed to `origin`; a failed push only warns). The **build** number is the git commit count,
 and it's what decides "newer"; the version (the `VERSION` file) is only shown. The script
-refuses to run with uncommitted changes, so commit before releasing again. If you track the
-project in Handoff, an after-merge step that runs `./scripts/release.sh` publishes each merged change.
+refuses to run with uncommitted changes, so commit before releasing again. It also stops when the
+kit copy in `Sources/DevonshireKit` is out of date (`scripts/sync-kit.sh --check`): run
+`scripts/sync-kit.sh` and commit the copy first. If you track the project in Handoff, an
+after-merge step that runs `./scripts/release.sh` publishes each merged change.
 
 Things to know:
 
@@ -250,8 +252,8 @@ that copy: change the kit, then sync and commit the copy.
 - `Tests/PhotoSyncerCoreTests`: matching, page and response parsing (fixtures modelled on
   pix-star.com markup and Amazon responses, with made-up ids), the engine end to end against a
   fake service.
-- `Tests/PhotoSyncerTests`: the app's own logic that needs no window (what a finished update check
-  shows in Settings).
+- `Tests/PhotoSyncerTests`: the app's own logic that needs no window (how Sparkle's errors map to
+  the update help's outcomes).
 
 ## Contributing
 

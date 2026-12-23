@@ -19,6 +19,7 @@ import Combine
     @Published private var dockIcon: Bool
     @Published private var menuBarIcon: Bool
     private let defaults: UserDefaults
+    private var windowObservers: [AnyCancellable] = []
 
     /// `hasMenuBarIcon` is whether the app has one at all; Show menu bar icon starts on when it does.
     public init(defaults: UserDefaults = .standard, dockIconDefault: Bool = true, hasMenuBarIcon: Bool) {
@@ -33,6 +34,30 @@ import Combine
 
     public func windowClosed() {
         NSApp.setActivationPolicy(Self.policy(windowOpen: false, showDockIcon: showDockIcon))
+    }
+
+    /// Follows the main window so the app doesn't have to: the window's becoming key opens it, its closing closes it.
+    /// `isMainWindow` says which window that is (SwiftUI's identifier for a `Window`, or one the app set). Call it once.
+    public func trackMainWindow(where isMainWindow: @escaping (NSWindow) -> Bool) {
+        let center = NotificationCenter.default
+        windowObservers = [
+            center.publisher(for: NSWindow.didBecomeKeyNotification)
+                .compactMap { $0.object as? NSWindow }
+                .filter(isMainWindow)
+                .sink { [weak self] _ in self?.windowOpened() },
+            center.publisher(for: NSWindow.willCloseNotification)
+                .compactMap { $0.object as? NSWindow }
+                .filter(isMainWindow)
+                .sink { [weak self] _ in self?.windowClosed() },
+        ]
+    }
+
+    /// For `applicationShouldHandleReopen`: brings the main window back when the app is opened with none showing.
+    /// SwiftUI doesn't reopen a closed `Window` by itself. Returns whether it found the window.
+    @discardableResult public func reopenMainWindow(where isMainWindow: (NSWindow) -> Bool) -> Bool {
+        guard let window = NSApp.windows.first(where: isMainWindow) else { return false }
+        window.makeKeyAndOrderFront(nil)
+        return true
     }
 
     public nonisolated static func policy(windowOpen: Bool, showDockIcon: Bool) -> NSApplication.ActivationPolicy {

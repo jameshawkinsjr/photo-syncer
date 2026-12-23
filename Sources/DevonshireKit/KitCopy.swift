@@ -9,8 +9,14 @@ public enum UpdateState: Equatable, Sendable {
 
 /// The General tab's sentences, filled in from `KitCopyText`'s templates.
 public enum KitCopy {
+    /// A version as the apps show it: "1.0.0 (17)", or "1.0.0" with no build. Pass it as the `version` and `latest` of an update.
+    public static func versionLabel(_ version: String, build: String?) -> String {
+        guard let build, !build.isEmpty else { return version }
+        return "\(version) (\(build))"
+    }
+
     /// The help under "Automatically update". `when` is the app's own clause for the idle sentence
-    /// (" when no run is in progress"); `waitFor` finishes the waiting one ("no run is in progress").
+    /// (" when no run is in progress, then reopens", " when you quit"); `waitFor` finishes the waiting one ("no run is in progress").
     public static func updateHelp(app: String, version: String, state: UpdateState, when: String? = nil, waitFor: String? = nil) -> String {
         let t = KitCopyText.self
         var values = ["app": app, "version": version, "latest": "", "time": "", "when": when ?? "", "waitFor": waitFor ?? ""]

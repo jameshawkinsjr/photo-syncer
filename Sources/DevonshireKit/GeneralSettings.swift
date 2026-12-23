@@ -39,17 +39,21 @@ public struct GeneralSettings<Extra: View>: View {
     private let app: String
     private let launchAtLogin: Binding<Bool>?
     private let launchAtLoginHelp: String?
+    private let managesLoginItem: Bool
     private let showDockIcon: Binding<Bool>?
     private let showMenuBarIcon: Binding<Bool>?
     private let updates: UpdateRows?
     private let extra: Extra
 
-    public init(app: String, launchAtLogin: Binding<Bool>?, launchAtLoginHelp: String? = nil,
+    /// `managesLoginItem: true` gives the app's own login item to the kit (`LoginItem`, with its failure alert), and
+    /// `launchAtLogin` is then ignored. Otherwise the app keeps the value and the row shows its binding.
+    public init(app: String, launchAtLogin: Binding<Bool>?, launchAtLoginHelp: String? = nil, managesLoginItem: Bool = false,
                 showDockIcon: Binding<Bool>?, showMenuBarIcon: Binding<Bool>?, updates: UpdateRows?,
                 @ViewBuilder extra: () -> Extra) {
         self.app = app
         self.launchAtLogin = launchAtLogin
         self.launchAtLoginHelp = launchAtLoginHelp
+        self.managesLoginItem = managesLoginItem
         self.showDockIcon = showDockIcon
         self.showMenuBarIcon = showMenuBarIcon
         self.updates = updates
@@ -64,7 +68,7 @@ public struct GeneralSettings<Extra: View>: View {
     }
 
     public var body: some View {
-        let labels = Self.rowLabels(launchAtLogin: launchAtLogin != nil, showDockIcon: showDockIcon != nil,
+        let labels = Self.rowLabels(launchAtLogin: launchAtLogin != nil || managesLoginItem, showDockIcon: showDockIcon != nil,
                                     showMenuBarIcon: showMenuBarIcon != nil, updates: updates != nil, beta: updates?.beta != nil)
         VStack(alignment: .leading, spacing: KitMetric.settingsRowSpacing) {
             ForEach(labels, id: \.self) { row($0) }
@@ -76,10 +80,14 @@ public struct GeneralSettings<Extra: View>: View {
         let t = KitCopyText.self
         switch label {
         case t.labelLaunchAtLogin:
-            if let on = launchAtLogin { SettingsRow(label, help: launchAtLoginHelp) { kitSwitch(label, on) } }
+            if managesLoginItem {
+                LoginItemRow(help: launchAtLoginHelp)
+            } else if let on = launchAtLogin {
+                SettingsRow(label, help: launchAtLoginHelp) { kitSwitch(label, on) }
+            }
         case t.labelShowDockIcon:
             if let on = showDockIcon {
-                SettingsRow(label, help: KitCopy.dockIconHelp(app: app, hasMenuBarIcon: showMenuBarIcon != nil)) { kitSwitch(label, on) }
+                SettingsRow(label, help: KitCopy.dockIconHelp(app: app, hasMenuBarIcon: showMenuBarIcon?.wrappedValue == true)) { kitSwitch(label, on) }
             }
         case t.labelShowMenuBarIcon:
             if let on = showMenuBarIcon { SettingsRow(label, help: KitCopy.menuBarIconHelp(app: app)) { kitSwitch(label, on) } }
@@ -103,6 +111,35 @@ public struct GeneralSettings<Extra: View>: View {
 
     private func kitSwitch(_ label: String, _ isOn: Binding<Bool>) -> some View {
         Toggle(label, isOn: isOn).toggleStyle(KitToggleStyle())
+    }
+}
+
+/// "Launch at login" over the app's own login item. The switch keeps its value and moves only once `setEnabled`
+/// returns, so a failure leaves it where it was and shows the kit's alert.
+private struct LoginItemRow: View {
+    let help: String?
+    @State private var enabled = LoginItem.isEnabled
+    @State private var failure: String?
+
+    var body: some View {
+        let t = KitCopyText.self
+        SettingsRow(t.labelLaunchAtLogin, help: help) {
+            Toggle(t.labelLaunchAtLogin, isOn: Binding(get: { enabled }, set: { on in
+                do {
+                    try LoginItem.setEnabled(on)
+                    enabled = on
+                } catch {
+                    failure = error.localizedDescription
+                }
+            })).toggleStyle(KitToggleStyle())
+        }
+        // It may have changed in System Settings while the app was in the background.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in enabled = LoginItem.isEnabled }
+        .alert(t.labelLaunchAtLoginFailed, isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button(t.labelOk) {}
+        } message: {
+            Text(failure ?? "")
+        }
     }
 }
 #endif
