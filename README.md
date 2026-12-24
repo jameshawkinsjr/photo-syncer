@@ -257,7 +257,7 @@ that copy: change the kit, then sync and commit the copy.
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `scripts/test.sh` before sending a change. If a
+Issues and pull requests are welcome. Run `scripts/test.sh` before sending a change; pull requests run it on GitHub's macOS runner too (`.github/workflows/ci.yml`). If a
 service changes its website, start by updating the test fixture to the new markup or
 response, then the parser. Never commit real account ids, cookies, tokens or photos.
 
